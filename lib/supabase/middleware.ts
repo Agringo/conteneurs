@@ -1,1 +1,47 @@
-import { createServerClient } from "@supabase/ssr"; import { NextResponse, type NextRequest } from "next/server"; import { env } from "@/lib/env"; export async function updateSession(r: NextRequest) { let res = NextResponse.next({ request: r }); const supabase = createServerClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, { cookies: { getAll() { return r.cookies.getAll(); }, setAll(c) { c.forEach(({ name, value }) => r.cookies.set(name, value)); res = NextResponse.next({ request: r }); c.forEach(({ name, value, options }) => res.cookies.set(name, value, options)); } } }); const { data: { user } } = await supabase.auth.getUser(); const path = r.nextUrl.pathname; if ((path.startsWith("/admin") || path.startsWith("/compte")) && !user) { const url = r.nextUrl.clone(); url.pathname = "/login"; return NextResponse.redirect(url); } return res; }
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
+import { env } from "@/lib/env";
+
+export async function updateSession(request: NextRequest) {
+  let response = NextResponse.next({ request });
+
+  const supabase = createServerClient(
+    env.NEXT_PUBLIC_SUPABASE_URL,
+    env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(
+          cookiesToSet: { name: string; value: string; options?: CookieOptions }[]
+        ) {
+          cookiesToSet.forEach(({ name, value }) =>
+            request.cookies.set(name, value)
+          );
+          response = NextResponse.next({ request });
+          cookiesToSet.forEach(({ name, value, options }) =>
+            response.cookies.set(name, value, options)
+          );
+        },
+      },
+    }
+  );
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const path = request.nextUrl.pathname;
+  const isProtected =
+    path.startsWith("/admin") || path.startsWith("/compte");
+
+  if (isProtected && !user) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/login";
+    url.searchParams.set("next", path);
+    return NextResponse.redirect(url);
+  }
+
+  return response;
+}
